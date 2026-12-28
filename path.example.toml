@@ -1,0 +1,6 @@
+# Direct - Path Shortcuts Configuration
+# Use single quotes for Windows paths to avoid backslash escaping issues.
+
+[paths]
+autohotkey = 'C:\AutoHotkey'
+cache = 'C:\Desktop\Cache'

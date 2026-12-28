@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from typing import Dict, Optional, Tuple
-from direct.config import load_paths, save_paths
+from direct.config import get_config_path, load_paths, save_paths
 
 
 class PathManager:
@@ -15,7 +15,32 @@ class PathManager:
     ) -> None:
         """Initialize PathManager with paths and optional config file override."""
         self._config_path = config_path
-        self._paths: Dict[str, str] = paths if paths is not None else load_paths()
+        self._paths: Dict[str, str] = (
+            paths if paths is not None else load_paths(config_file=config_path)
+        )
+
+    @property
+    def config_path(self) -> Path:
+        """Return the active configuration file path."""
+        return self._config_path if self._config_path is not None else get_config_path()
+
+    def set_config_path(
+        self,
+        config_path: Path,
+        paths: Optional[Dict[str, str]] = None,
+        reload: bool = False,
+    ) -> None:
+        """Switch the active configuration file path and optionally replace/reload paths."""
+        self._config_path = config_path
+        if paths is not None:
+            self._paths = dict(paths)
+        elif reload:
+            self._paths = load_paths(config_file=config_path)
+
+    def reload(self) -> Dict[str, str]:
+        """Reload shortcuts from the active configuration file."""
+        self._paths = load_paths(config_file=self.config_path)
+        return self.list_paths()
 
     @property
     def paths(self) -> Dict[str, str]:
