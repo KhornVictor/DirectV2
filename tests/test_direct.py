@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 import pytest
 from direct.colors import color, BOLD
-from direct.config import load_paths, save_paths
+from direct.config import get_config_path, load_paths, save_paths
 from direct.manager import PathManager
 from direct.interactive import (
     get_indexed_paths,
@@ -201,3 +201,32 @@ def test_interactive_menu_add_update_delete(monkeypatch):
         monkeypatch.setattr("builtins.input", lambda prompt="": next(delete_inputs))
         interactive_menu(manager)
         assert manager.resolve("proj") is None
+
+
+def test_config_path_frozen_exe(tmp_path, monkeypatch):
+    root = tmp_path
+    dist_dir = root / "dist"
+    other_cwd = root / "other"
+    dist_dir.mkdir()
+    other_cwd.mkdir()
+
+    (root / "pyproject.toml").write_text("[project]\nname = 'direct'\n", encoding="utf-8")
+    repo_cfg = root / "path.toml"
+    repo_cfg.write_text("[paths]\n", encoding="utf-8")
+
+    monkeypatch.delenv("DIRECT_CONFIG", raising=False)
+    monkeypatch.chdir(other_cwd)
+    monkeypatch.setattr("sys.frozen", True, raising=False)
+    monkeypatch.setattr("sys.executable", str(dist_dir / "direct.exe"))
+
+    assert get_config_path() == repo_cfg.resolve()
+
+    # When repo path.toml does not exist yet, fallback targets repo root next to pyproject.toml
+    repo_cfg.unlink()
+    assert get_config_path() == repo_cfg.resolve()
+
+    # Standalone exe outside repo falls back to exe directory
+    standalone_dir = root / "outside" / "standalone"
+    standalone_dir.mkdir(parents=True)
+    monkeypatch.setattr("sys.executable", str(standalone_dir / "direct.exe"))
+    assert get_config_path() == (standalone_dir / "path.toml").resolve()

@@ -1,12 +1,29 @@
 """Configuration loader and saver for Direct path shortcuts."""
 
 import os
+import sys
 import tomllib
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple
 
 # Fallback default paths if configuration file is not found
 DEFAULT_PATHS: Dict[str, str] = {}
+
+
+def _get_default_config_path() -> Tuple[List[Path], Path]:
+    """Return (existing_candidates, fallback_path) relative to the exe or repo."""
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates = [exe_dir / "path.toml", exe_dir.parent / "path.toml"]
+        is_dist_in_repo = (
+            (exe_dir.parent / "pyproject.toml").is_file()
+            or (exe_dir.parent / "main.py").is_file()
+        )
+        fallback = exe_dir.parent / "path.toml" if is_dist_in_repo else exe_dir / "path.toml"
+        return candidates, fallback
+
+    repo_config = Path(__file__).resolve().parent.parent.parent / "path.toml"
+    return [repo_config], repo_config
 
 
 def get_config_path() -> Path:
@@ -14,27 +31,24 @@ def get_config_path() -> Path:
 
     Priority:
     1. DIRECT_CONFIG environment variable
-    2. Repository root (parent of src/)
+    2. Executable directory (or repository root for source / dist builds)
     3. Current working directory
     4. User home configuration directory (~/.config/direct/path.toml)
     """
     if env_path := os.getenv("DIRECT_CONFIG"):
         return Path(env_path).resolve()
 
-    # Check project root directory relative to this file: src/direct/config.py -> ../../path.toml
-    repo_config = Path(__file__).resolve().parent.parent.parent / "path.toml"
-    if repo_config.is_file():
-        return repo_config
+    app_candidates, fallback = _get_default_config_path()
+    search_paths = [
+        *app_candidates,
+        Path.cwd() / "path.toml",
+        Path.home() / ".config" / "direct" / "path.toml",
+    ]
+    for candidate in search_paths:
+        if candidate.is_file():
+            return candidate
 
-    cwd_config = Path.cwd() / "path.toml"
-    if cwd_config.is_file():
-        return cwd_config
-
-    user_config = Path.home() / ".config" / "direct" / "path.toml"
-    if user_config.is_file():
-        return user_config
-
-    return repo_config
+    return fallback
 
 
 def load_paths() -> Dict[str, str]:
